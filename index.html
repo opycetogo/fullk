@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0e100f" />
+<title>FULLK — Мессенджер</title>
+<style>
+  :root {
+    --bg: #0e100f;
+    --surface: #181b19;
+    --surface-light: #232724;
+    --accent: #d4ff33;
+    --accent-text: #0e100f;
+    --text: #f2f4f3;
+    --muted: #8b948e;
+    --danger: #ff5c5c;
+    --online: #38e07b;
+    --border: #262b28;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--text); height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+
+  header { padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-shrink: 0; }
+  .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo { font-weight: 800; font-size: 20px; letter-spacing: 0.5px; }
+  .logo span { color: var(--accent); }
+  .tg-link { display: inline-flex; align-items: center; gap: 5px; background: var(--surface-light); color: var(--accent); text-decoration: none; font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 20px; border: 1px solid #323834; }
+  .status-badge { display: flex; align-items: center; gap: 6px; font-size: 11px; background: var(--surface-light); padding: 5px 9px; border-radius: 20px; color: var(--muted); white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; transition: background .2s; }
+  .dot.online { background: var(--online); box-shadow: 0 0 8px var(--online); }
+  .dot.error { background: var(--danger); }
+  .dot.wait { background: #ffb84d; box-shadow: 0 0 8px #ffb84d; }
+
+  .connect-box { padding: 12px 14px; background: #131614; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+  .my-id-row { display: flex; justify-content: space-between; align-items: center; background: var(--surface); padding: 10px 12px; border-radius: 12px; border: 1px solid #2a302c; gap: 10px; }
+  .my-id-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+  .my-id-val { font-family: ui-monospace, monospace; font-size: 16px; font-weight: 700; color: var(--accent); margin-top: 2px; }
+  .copy-btn { background: var(--surface-light); color: var(--text); border: none; padding: 8px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 600; transition: background .15s; flex-shrink: 0; }
+  .copy-btn:active { background: #2e332f; }
+  .copy-btn.done { background: var(--accent); color: var(--accent-text); }
+  .peer-input-row { display: flex; gap: 8px; }
+  input { flex: 1; background: var(--surface); border: 1px solid #2a302c; color: var(--text); padding: 11px 14px; border-radius: 12px; font-size: 15px; outline: none; min-width: 0; transition: border-color .15s; }
+  input:focus { border-color: var(--accent); }
+  input:disabled { opacity: .5; }
+  .btn-primary { background: var(--accent); color: var(--accent-text); border: none; padding: 0 18px; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap; transition: transform .1s, opacity .15s; }
+  .btn-primary:active:not(:disabled) { transform: scale(.97); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  #messages { flex: 1; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+  .sys-msg { align-self: center; font-size: 12px; color: var(--muted); background: var(--surface); padding: 6px 12px; border-radius: 14px; text-align: center; max-width: 92%; line-height: 1.4; }
+  .msg { max-width: 78%; padding: 9px 13px; border-radius: 16px; font-size: 15px; line-height: 1.4; word-wrap: break-word; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 3px; animation: pop .15s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .msg.me { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; }
+  .msg.them { align-self: flex-start; background: var(--surface-light); color: var(--text); border-bottom-left-radius: 4px; }
+  .msg-time { font-size: 10px; opacity: 0.65; align-self: flex-end; }
+  .msg.pending { opacity: .55; }
+
+  .typing { align-self: flex-start; background: var(--surface-light); padding: 10px 14px; border-radius: 16px; display: flex; gap: 4px; align-items: center; }
+  .typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: .2s; }
+  .typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%,60%,100% { opacity: .3; } 30% { opacity: 1; } }
+
+  .chat-footer { padding: 10px 12px calc(10px + var(--safe-b)); background: var(--surface); border-top: 1px solid var(--border); display: flex; gap: 8px; flex-shrink: 0; }
+  .send-btn { width: 44px; height: 44px; border-radius: 12px; border: none; background: var(--accent); color: var(--accent-text); font-size: 18px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: transform .1s, opacity .15s; }
+  .send-btn:active:not(:disabled) { transform: scale(.92); }
+  .send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  #msgInput:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <div class="logo">FULLK<span>.</span></div>
+      <a id="tgBtn" href="https://t.me/fullk" target="_blank" rel="noopener noreferrer" class="tg-link">✈ t.me/fullk</a>
+    </div>
+    <div class="status-badge">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusText">Загрузка...</span>
+    </div>
+  </header>
+
+  <div class="connect-box">
+    <div class="my-id-row">
+      <div>
+        <div class="my-id-label">Ваш ID — отправьте другу</div>
+        <div class="my-id-val" id="myId">генерация...</div>
+      </div>
+      <button class="copy-btn" id="copyBtn" type="button">Копировать</button>
+    </div>
+    <div class="peer-input-row">
+      <input type="text" id="remoteIdInput" placeholder="ID друга (FK-XXXXX)" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" />
+      <button class="btn-primary" id="connectBtn" type="button" disabled>Связать</button>
+    </div>
+  </div>
+
+  <div id="messages"></div>
+
+  <form class="chat-footer" id="chatForm" autocomplete="off">
+    <input type="text" id="msgInput" placeholder="Сообщение..." autocomplete="off" disabled />
+    <button type="submit" class="send-btn" id="sendBtn" disabled>➤</button>
+  </form>
+
+<script>
+(function () {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const statusDot = $('statusDot'), statusText = $('statusText');
+  const myIdEl = $('myId'), copyBtn = $('copyBtn');
+  const remoteIdInput = $('remoteIdInput'), connectBtn = $('connectBtn');
+  const messagesEl = $('messages');
+  const chatForm = $('chatForm'), msgInput = $('msgInput'), sendBtn = $('sendBtn');
+
+  const STORAGE_ID = 'fullk_peer_id_v2';
+  const STORAGE_HISTORY = 'fullk_history_v2';
+
+  let peer = null;
+  let conn = null;
+  let myId = null;
+  let isConnected = false;
+  let typingTimer = null;
+  let typingEl = null;
+  let reconnectTimer = null;
+
+  // ---------- Утилиты ----------
+  function formatTime(ts) {
+    const d = new Date(ts || Date.now());
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function setStatus(state, text) {
+    statusDot.className = 'dot' + (state ? ' ' + state : '');
+    statusText.textContent = text;
+  }
+
+  function addSys(text) {
+    const d = document.createElement('div');
+    d.className = 'sys-msg';
+    d.textContent = text;
+    messagesEl.appendChild(d);
+    scrollToBottom();
+  }
+
+  function scrollToBottom() {
+    requestAnimationFrame(() => {
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    });
+  }
+
+  // ---------- История ----------
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(STORAGE_HISTORY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+
+  function saveHistory() {
+    try {
+      const msgs = [];
+      messagesEl.querySelectorAll('.msg').forEach(el => {
+        msgs.push({
+          text: el.querySelector('span').textContent,
+          me: el.classList.contains('me'),
+          ts: Number(el.dataset.ts) || Date.now()
+        });
+      });
+      // храним последние 200
+      localStorage.setItem(STORAGE_HISTORY, JSON.stringify(msgs.slice(-200)));
+    } catch {}
+  }
+
+  function renderHistory() {
+    const history = loadHistory();
+    if (!history.length) return false;
+    history.forEach(m => addMsg(m.text, m.me, m.ts, true));
+    return true;
+  }
+
+  // ---------- Сообщения ----------
+  function addMsg(text, isMe, ts, silent) {
+    const div = document.createElement('div');
+    div.className = 'msg ' + (isMe ? 'me' : 'them');
+    div.dataset.ts = ts || Date.now();
+    const b = document.createElement('span');
+    b.textContent = text;
+    const t = document.createElement('span');
+    t.className = 'msg-time';
+    t.textContent = formatTime(ts);
+    div.appendChild(b);
+    div.appendChild(t);
+    messagesEl.appendChild(div);
+    if (!silent) {
+      scrollToBottom();
+      saveHistory();
+      if (!isMe) notify();
+    }
+    return div;
+  }
+
+  function notify() {
+    try {
+      if (navigator.vibrate) navigator.vibrate(30);
+      if ('Notification' in window && Notification.permission === 'granted') {
+        // не спамим — только если вкладка не активна
+        if (document.hidden) new Notification('FULLK', { body: 'Новое сообщение' });
+      }
+    } catch {}
+  }
+
+  // ---------- ID ----------
+  function getMyId() {
+    let id = localStorage.getItem(STORAGE_ID);
+    if (!id || !/^FK-[A-Z2-9]{5}$/.test(id)) {
+      const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let r = '';
+      for (let i = 0; i < 5; i++) r += c[Math.floor(Math.random() * c.length)];
+      id = 'FK-' + r;
+      localStorage.setItem(STORAGE_ID, id);
+    }
+    return id;
+  }
+
+  // ---------- Загрузка PeerJS ----------
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => res();
+      s.onerror = () => rej(new Error('load fail: ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function loadPeerJS() {
+    if (typeof Peer !== 'undefined') return true;
+    const cdns = [
+      'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+      'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'
+    ];
+    for (const url of cdns) {
+      try {
+        await loadScript(url);
+        if (typeof Peer !== 'undefined') return true;
+      } catch (e) { /* пробуем следующий */ }
+    }
+    return false;
+  }
+
+  // ---------- ICE (рабочие STUN + TURN) ----------
+  function iceConfig() {
+    return {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: 'stun:stun.relay.metered.ca:80' },
+        {
+          urls: 'turn:openrelay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        }
+      ],
+      iceCandidatePoolSize: 10
+    };
+  }
+
+  // ---------- Чат ----------
+  function setChat(on) {
+    isConnected = on;
+    msgInput.disabled = !on;
+    sendBtn.disabled = !on;
+    if (on) {
+      msgInput.focus();
+    } else {
+      // очистить индикатор печати
+      hideTyping();
+    }
+  }
+
+  function hideTyping() {
+    if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+    typingEl = null;
+  }
+
+  function showTyping() {
+    if (typingEl) return;
+    typingEl = document.createElement('div');
+    typingEl.className = 'typing';
+    typingEl.innerHTML = '<span></span><span></span><span></span>';
+    messagesEl.appendChild(typingEl);
+    scrollToBottom();
+  }
+
+  function bindConn(c) {
+    if (conn && conn !== c && conn.open) {
+      try { conn.close(); } catch {}
+    }
+    conn = c;
+
+    conn.on('open', () => {
+      setStatus('online', 'Чат: ' + conn.peer);
+      addSys('Соединение установлено с ' + conn.peer + '. Пишите!');
+      setChat(true);
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    });
+
+    conn.on('data', d => {
+      if (d == null) return;
+      if (typeof d === 'string') {
+        addMsg(d, false);
+      } else if (typeof d === 'object') {
+        if (d.type === 'typing') {
+          if (d.value) {
+            showTyping();
+          } else {
+            hideTyping();
+          }
+        } else if (d.type === 'msg' && typeof d.text === 'string') {
+          addMsg(d.text, false, d.ts);
+        }
+      }
+    });
+
+    conn.on('close', () => {
+      setStatus('', 'Отключен');
+      addSys('Собеседник вышел из чата.');
+      setChat(false);
+    });
+
+    conn.on('error', e => {
+      addSys('Ошибка канала: ' + (e && (e.type || e.message) || 'unknown'));
+      setChat(false);
+    });
+  }
+
+  // ---------- Инициализация ----------
+  async function init() {
+    renderHistory();
+    addSys('Подключаемся к серверу связи...');
+
+    if (!(await loadPeerJS())) {
+      setStatus('error', 'Нет сети');
+      addSys('Модуль связи не загрузился. Проверьте интернет или VPN, затем обновите страницу.');
+      return;
+    }
+
+    myId = getMyId();
+    myIdEl.textContent = myId;
+    setStatus('wait', 'Регистрация...');
+
+    try {
+      peer = new Peer(myId, {
+        debug: 1,
+        config: iceConfig(),
+        // для надёжности на Vercel — стандартный облачный сервер PeerJS
+        // host/port/path не указываем: используется 0.peerjs.com
+      });
+    } catch (e) {
+      setStatus('error', 'Ошибка');
+      addSys('Не удалось создать Peer: ' + e.message);
+      return;
+    }
+
+    peer.on('open', id => {
+      setStatus('online', 'В сети');
+      connectBtn.disabled = false;
+      addSys('Вы в сети! Скопируйте ID и отправьте другу или введите его ID выше.');
+    });
+
+    peer.on('connection', c => {
+      addSys('Входящее соединение от ' + c.peer + '...');
+      bindConn(c);
+    });
+
+    peer.on('disconnected', () => {
+      if (!peer.destroyed) {
+        setStatus('wait', 'Переподключение...');
+        try { peer.reconnect(); } catch {}
+      }
+    });
+
+    peer.on('close', () => {
+      setStatus('', 'Закрыто');
+      setChat(false);
+    });
+
+    peer.on('error', e => {
+      const type = e && e.type;
+      setStatus('error', 'Ошибка');
+      if (type === 'unavailable-id') {
+        addSys('Этот ID уже занят. Генерирую новый...');
+        localStorage.removeItem(STORAGE_ID);
+        setTimeout(() => location.reload(), 800);
+      } else if (type === 'peer-unavailable') {
+        addSys('Собеседник с таким ID не найден. Проверьте ID и попробуйте снова.');
+        setStatus('online', 'В сети');
+      } else if (type === 'network' || type === 'server-error' || type === 'socket-error') {
+        addSys('Проблема с сервером сигнализации. Переподключаемся...');
+        setTimeout(() => { try { peer.reconnect(); } catch {} }, 1500);
+      } else {
+        addSys('Ошибка: ' + (type || e.message || 'неизвестно'));
+      }
+    });
+  }
+
+  // ---------- Подключение к другу ----------
+  function connectToPeer() {
+    const raw = remoteIdInput.value.trim().toUpperCase();
+    if (!/^FK-[A-Z2-9]{5}$/.test(raw)) {
+      addSys('Неверный формат ID. Пример: FK-A7X3Q');
+      return;
+    }
+    if (raw === myId) {
+      addSys('Это ваш собственный ID. Введите ID друга.');
+      return;
+    }
+    if (!peer || peer.disconnected) {
+      addSys('Нет соединения с сервером. Подождите...');
+      return;
+    }
+    if (conn && conn.open) {
+      try { conn.close(); } catch {}
+    }
+    setStatus('wait', 'Подключение...');
+    addSys('Подключаемся к ' + raw + '...');
+    try {
+      const c = peer.connect(raw, { reliable: true, serialization: 'json' });
+      bindConn(c);
+    } catch (e) {
+      addSys('Не удалось подключиться: ' + e.message);
+      setStatus('online', 'В сети');
+    }
+  }
+
+  // ---------- Отправка ----------
+  function sendMessage(text) {
+    const t = text.trim();
+    if (!t) return;
+    if (!conn || !conn.open) {
+      addSys('Нет соединения. Дождитесь подключения.');
+      return;
+    }
+    const ts = Date.now();
+    const el = addMsg(t, true, ts);
+    try {
+      conn.send({ type: 'msg', text: t, ts });
+    } catch (e) {
+      el.classList.add('pending');
+      addSys('Сообщение не отправлено: ' + e.message);
+    }
+  }
+
+  function sendTyping(value) {
+    if (!conn || !conn.open) return;
+    try { conn.send({ type: 'typing', value }); } catch {}
+  }
+
+  // ---------- События UI ----------
+  copyBtn.addEventListener('click', async () => {
+    if (!myId) return;
+    try {
+      await navigator.clipboard.writeText(myId);
+      copyBtn.textContent = 'Скопировано';
+      copyBtn.classList.add('done');
+      setTimeout(() => {
+        copyBtn.textContent = 'Копировать';
+        copyBtn.classList.remove('done');
+      }, 1500);
+    } catch {
+      // fallback
+      const ta = document.createElement('textarea');
+      ta.value = myId;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+      copyBtn.textContent = 'Скопировано';
+      setTimeout(() => { copyBtn.textContent = 'Копировать'; }, 1500);
+    }
+  });
+
+  connectBtn.addEventListener('click', connectToPeer);
+
+  remoteIdInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      connectToPeer();
+    }
+  });
+
+  remoteIdInput.addEventListener('input', () => {
+    // авто-формат: оставляем только допустимые символы и верхний регистр
+    let v = remoteIdInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    if (!v.startsWith('FK-')) {
+      const digits = v.replace(/^FK-?/, '').replace(/[^A-Z2-9]/g, '').slice(0, 5);
+      if (digits.length) v = 'FK-' + digits;
+    } else {
+      v = 'FK-' + v.slice(3).replace(/[^A-Z2-9]/g, '').slice(0, 5);
+    }
+    if (remoteIdInput.value !== v) remoteIdInput.value = v;
+  });
+
+  chatForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const text = msgInput.value;
+    if (!text.trim()) return;
+    sendMessage(text);
+    msgInput.value = '';
+    sendTyping(false);
+    if (typingTimer) { clearTimeout(typingTimer); typingTimer = null; }
+  });
+
+  msgInput.addEventListener('input', () => {
+    sendTyping(true);
+    if (typingTimer) clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => sendTyping(false), 1500);
+  });
+
+  // Сохранять историю при закрытии
+  window.addEventListener('beforeunload', saveHistory);
+
+  // Разрешение на уведомления (по клику — иначе браузер может блокировать)
+  document.addEventListener('click', function askOnce() {
+    if ('Notification' in window && Noti
