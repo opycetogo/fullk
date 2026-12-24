@@ -260,7 +260,7 @@ function subscribeMessages(){
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},p=>{
       const m=p.new;if(!m||m.sender_id===myId)return;
       if(m.receiver_id!==myId)return;
-      const cht=ensureChat(m.sender_id,{});
+      const cht=ensureChat(m.sender_id,{name:m.sender_name||'',nickname:m.sender_name||'',avatar:m.sender_avatar||null});
       cht.lastMsg=m.text;cht.lastTs=new Date(m.created_at).getTime();
       if(currentPeer!==m.sender_id)cht.unread=(cht.unread||0)+1;
       appendMessage(m.sender_id,{client_id:m.client_id||('srv-'+m.id),text:m.text,me:false,ts:cht.lastTs,status:'delivered'});
