@@ -191,7 +191,7 @@ async function loadHistoryFromSupabase(peerId){
       const local=load('fullk_msgs_'+peerId,[]);
       const has=local.find(x=>x.client_id===m.client_id||String(x.server_id)===String(m.id));
       if(has)return;
-      if(m.sender_id!==myId) ensureChat(peerId,{name:m.sender_name||'',nickname:m.sender_name||'',avatar:m.sender_avatar||null});sb.from('messages').upsert({client_id:cid,sender_id:myId,receiver_id:currentPeer,text:t},{onConflict:'client_id',ignoreDuplicates:true})
+      if(m.sender_id!==myId) ensureChat(peerId,{name:m.sender_name||'',nickname:m.sender_name||'',avatar:m.sender_avatar||null});sb.from('messages').upsert({client_id:cid,sender_id:myId,receiver_id:currentPeer,text:t,sender_name:myProfile.name,sender_avatar:myProfile.avatar},{onConflict:'client_id',ignoreDuplicates:true})
       appendMessage(peerId,{client_id:m.client_id||('srv-'+m.id),text:m.text,me:m.sender_id===myId,ts:new Date(m.created_at).getTime(),status:'delivered'});
     });
   }catch{}
