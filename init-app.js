@@ -33,7 +33,7 @@ function loadProfile(){
   myProfile=load(LS_PROFILE,{name:'',nickname:'',avatar:null});
   if(!myProfile.name)myProfile.name='Пользователь';
   if(!myProfile.nickname)myProfile.nickname='user'+Math.floor(1000+Math.random()*9000);
-  myId=resolvePeerId();
+  myId = window.FK_MY_ID || resolvePeerId();
   myProfile.peerId=myId;save(LS_PROFILE,myProfile);
 }
 function saveMeta(){save(LS_CHATS,chats);save(LS_REQUESTS,requests);save(LS_PROFILE,myProfile)}
