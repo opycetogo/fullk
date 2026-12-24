@@ -293,7 +293,7 @@ function subscribeTyping(){
     }).subscribe();
 }
 
-$('chatForm').addEventListener('submit',e=>{
+$('chatForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const t=$('msgInput').value.trim();if(!t||!currentPeer)return;
   const c=conns[currentPeer];
@@ -303,10 +303,13 @@ $('chatForm').addEventListener('submit',e=>{
   appendMessage(currentPeer,m);
   $('msgInput').value='';
   if(c&&c.open){try{c.send({type:'msg',client_id:cid,text:t,ts:m.ts})}catch{}}
+  let ruid=null;
+  try{const r=await sb.from('profiles').select('id').eq('peer_id',currentPeer).maybeSingle();ruid=r.data?.id||null;}catch{}
   sb.from('messages').upsert({
     client_id:cid,
     sender_id:myId,
     receiver_id:currentPeer,
+    receiver_uid:ruid,
     text:t,
     sender_name:myProfile.name,
     sender_avatar:myProfile.avatar,
