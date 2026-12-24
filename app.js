@@ -86,6 +86,7 @@ function startPresence(){
       if(currentPeer&&chats[currentPeer])updateChatSub(currentPeer);
     }).subscribe();
 }
+
 function renderChatsList(){
   const list=$('chatsList');list.innerHTML='';
   const chItem=document.createElement('div');chItem.className='chat-item';
@@ -220,6 +221,7 @@ function declineRequest(peerId){
   requests=requests.filter(x=>x.peerId!==peerId);saveMeta();renderChatsList();
   try{conns[peerId]&&conns[peerId].open&&conns[peerId].send({type:'declined'})}catch{}
 }
+
 function attachConn(c,incoming){
   const peerId=c.peer;conns[peerId]=c;
   c.on('open',()=>{
