@@ -264,7 +264,32 @@ function subscribeMessages(){
       cht.lastMsg=m.text;cht.lastTs=new Date(m.created_at).getTime();
       if(currentPeer!==m.sender_id)cht.unread=(cht.unread||0)+1;
       appendMessage(m.sender_id,{client_id:m.client_id||('srv-'+m.id),text:m.text,me:false,ts:cht.lastTs,status:'delivered'});
+      if(m.client_id){try{sb.from('messages_ack').upsert({client_id:m.client_id,delivered_at:new Date().toISOString()},{onConflict:'client_id',ignoreDuplicates:true})}catch{}}
       renderChatsList();saveMeta();
+    }).subscribe();
+}
+
+function subscribeAck(){
+  sb.channel('ack-'+myId)
+    .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages_ack'},p=>{
+      const a=p.new;if(!a||!a.client_id)return;
+      Object.keys(chats).forEach(peerId=>{
+        const arr=load('fullk_msgs_'+peerId,[]);
+        const idx=findMsgIndex(arr,a.client_id);
+        if(idx>=0&&arr[idx].status!=='delivered'){
+          arr[idx].status='delivered';save('fullk_msgs_'+peerId,arr);
+          if(currentPeer===peerId)renderMessages(arr);
+        }
+      });
+    }).subscribe();
+}
+
+function subscribeTyping(){
+  sb.channel('typing-'+myId)
+    .on('postgres_changes',{event:'*',schema:'public',table:'typing_status'},p=>{
+      const r=p.new;if(!r||r.to_id!==myId||r.user_id!==currentPeer)return;
+      const until=new Date(r.typing_until).getTime();
+      if(until>Date.now())showTyping();else hideTyping();
     }).subscribe();
 }
 
@@ -298,6 +323,7 @@ $('chatForm').addEventListener('submit',e=>{
 $('msgInput').addEventListener('input',()=>{
   const c=conns[currentPeer];
   if(c&&c.open){try{c.send({type:'typing',value:true})}catch{}}
+  if(currentPeer){try{sb.from('typing_status').upsert({user_id:myId,to_id:currentPeer,typing_until:new Date(Date.now()+4000).toISOString()},{onConflict:'user_id,to_id'})}catch{}}
   clearTimeout(typingTimer);
   typingTimer=setTimeout(()=>{if(c&&c.open){try{c.send({type:'typing',value:false})}catch{}}},1500);
 });
@@ -493,7 +519,7 @@ async function init(){
   chats=load(LS_CHATS,{});requests=load(LS_REQUESTS,[]);
   showScreen('chats');renderProfileScreen();renderChatsList();
   loadChannelMeta().then(renderChatsList);
-  startPresence();subscribeMessages();
+  startPresence();subscribeMessages();subscribeAck();subscribeTyping();
   if(typeof Peer==='undefined'){setStatus('error','Нет сети');return}
   try{peer=new Peer(myId,{debug:1})}catch(e){setStatus('error','Ошибка');return}
   peer.on('open',()=>{peerReady=true;setStatus('online','В сети')});
