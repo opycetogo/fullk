@@ -278,7 +278,15 @@ $('chatForm').addEventListener('submit',e=>{
   appendMessage(currentPeer,m);
   $('msgInput').value='';
   if(c&&c.open){try{c.send({type:'msg',client_id:cid,text:t,ts:m.ts})}catch{}}
-  sb.from('messages').upsert({client_id:cid,sender_id:myId,receiver_id:currentPeer,text:t,sender_name:myProfile.name,sender_avatar:myProfile.avatar},{onConflict:'client_id',ignoreDuplicates:true}).select('id').then(res=>{
+  sb.from('messages').upsert({
+    client_id:cid,
+    sender_id:myId,
+    receiver_id:currentPeer,
+    text:t,
+    sender_name:myProfile.name,
+    sender_avatar:myProfile.avatar,
+    sender_uid:window.FK_PROFILE.id
+  },{onConflict:'client_id',ignoreDuplicates:true}).select('id').then(res=>{
     if(res.data&&res.data[0]){
       const arr=load('fullk_msgs_'+currentPeer,[]);const idx=findMsgIndex(arr,cid);
       if(idx>=0){arr[idx].server_id=res.data[0].id;save('fullk_msgs_'+currentPeer,arr)}
@@ -320,7 +328,7 @@ async function loadChannel(){
     (vws||[]).forEach(v=>{views[v.post_id]=(views[v.post_id]||0)+1});
   }
   renderChannelPosts(likes,views);
-  if(channelPosts.length){await sb.from('channel_views').upsert(channelPosts.map(p=>({post_id:p.id,user_id:myId})),{onConflict:'post_id,user_id',ignoreDuplicates:true})}
+  if(channelPosts.length){await sb.from('channel_views').upsert(channelPosts.map(p=>({post_id:p.id,user_id:myId,user_uid:window.FK_PROFILE.id})),{onConflict:'post_id,user_id',ignoreDuplicates:true})}
 }
 function renderChannelPosts(likes,views){
   const box=$('channelMessages');box.innerHTML='';
@@ -342,7 +350,7 @@ function renderChannelPosts(likes,views){
 async function toggleLike(postId){
   const {data}=await sb.from('channel_likes').select('id').eq('post_id',postId).eq('user_id',myId).maybeSingle();
   if(data)await sb.from('channel_likes').delete().eq('id',data.id);
-  else await sb.from('channel_likes').insert({post_id:postId,user_id:myId});
+  else await sb.from('channel_likes').insert({post_id:postId,user_id:myId,user_uid:window.FK_PROFILE.id});
   loadChannel();
 }
 function shareText(text){shareGeneric('FULLK',text,location.origin)}
@@ -352,7 +360,7 @@ async function shareGeneric(title,text,url){
 }
 $('channelForm').addEventListener('submit',async e=>{
   e.preventDefault();const t=$('channelInput').value.trim();if(!t||!isChannelOwner)return;
-  await sb.from('channel_posts').insert({text:t,author_id:myId});
+  await sb.from('channel_posts').insert({text:t,author_id:myId,author_uid:window.FK_PROFILE.id});
   $('channelInput').value='';loadChannel();
 });
 $('channelEditBtn').addEventListener('click',()=>{$('channelTitleInput').value=channelMeta.title||'';$('channelEditModal').classList.remove('hidden')});
@@ -365,13 +373,13 @@ $('channelAvatarFile').addEventListener('change',e=>{
     c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);
     const data=c.toDataURL('image/jpeg',.78);channelMeta.avatar=data;
-    await sb.from('channel_meta').upsert({id:1,title:channelMeta.title,avatar:data,owner_id:myId});
+    await sb.from('channel_meta').upsert({id:1,title:channelMeta.title,avatar:data,owner_id:myId,owner_uid:window.FK_PROFILE.id});
     renderChannelHead();
   };img.src=ev.target.result};rd.readAsDataURL(f);e.target.value='';
 });
 $('saveChannelBtn').addEventListener('click',async()=>{
   const title=$('channelTitleInput').value.trim()||'FULLK Канал';channelMeta.title=title;
-  await sb.from('channel_meta').upsert({id:1,title,avatar:channelMeta.avatar||null,owner_id:myId});
+  await sb.from('channel_meta').upsert({id:1,title,avatar:channelMeta.avatar||null,owner_id:myId,owner_uid:window.FK_PROFILE.id});
   $('channelEditModal').classList.add('hidden');renderChannelHead();renderChatsList();
 });
 
