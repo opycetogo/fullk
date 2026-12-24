@@ -5,7 +5,6 @@ const SUPABASE_KEY='sb_publishable_OcjtWhAAvEihyh1NHva19Q_njFHWijp';
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 const LS_PEER_ID='fullk_peer_id_v3', LS_PROFILE='fullk_profile_v2', LS_CHATS='fullk_chats_v2', LS_REQUESTS='fullk_requests_v2';
-const OLD_ID_KEYS=['fullk_peer_id_v2','fullk_peer_id_v4'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>Date.now();
@@ -19,24 +18,21 @@ let peer=null,myId=null,peerReady=false,myProfile={name:'',nickname:'',avatar:nu
 let presenceMap={},presenceTimer=null,realtimeMsgs=null,realtimePresence=null;
 
 function setStatus(st,txt){const b=$('statusBadge');$('statusDot').className='dot'+(st?' '+st:'');$('statusText').textContent=txt}
+function saveMeta(){save(LS_CHATS,chats);save(LS_REQUESTS,requests);save(LS_PROFILE,myProfile)}
 
-function resolvePeerId(){
-  let id=localStorage.getItem(LS_PEER_ID);
-  if(id&&/^FK-[A-Z2-9]{5}$/.test(id))return id;
-  for(const k of OLD_ID_KEYS){const v=localStorage.getItem(k);if(v&&/^FK-[A-Z2-9]{5}$/.test(v)){localStorage.setItem(LS_PEER_ID,v);return v}}
-  const prof=load(LS_PROFILE,null);
-  if(prof&&prof.peerId&&/^FK-[A-Z2-9]{5}$/.test(prof.peerId)){localStorage.setItem(LS_PEER_ID,prof.peerId);return prof.peerId}
-  const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let r='';for(let i=0;i<5;i++)r+=c[Math.floor(Math.random()*c.length)];
-  id='FK-'+r;localStorage.setItem(LS_PEER_ID,id);return id;
-}
 function loadProfile(){
   myProfile=load(LS_PROFILE,{name:'',nickname:'',avatar:null});
   if(!myProfile.name)myProfile.name='Пользователь';
   if(!myProfile.nickname)myProfile.nickname='user'+Math.floor(1000+Math.random()*9000);
-  myId = window.FK_MY_ID || resolvePeerId();
-  myProfile.peerId=myId;save(LS_PROFILE,myProfile);
+  if(window.FK_PROFILE){
+    if(window.FK_PROFILE.username) myProfile.nickname=window.FK_PROFILE.username;
+    if(window.FK_PROFILE.display_name) myProfile.name=window.FK_PROFILE.display_name;
+    if(window.FK_PROFILE.avatar) myProfile.avatar=window.FK_PROFILE.avatar;
+  }
+  myId=window.FK_MY_ID;
+  myProfile.peerId=myId;
+  save(LS_PROFILE,myProfile);
 }
-function saveMeta(){save(LS_CHATS,chats);save(LS_REQUESTS,requests);save(LS_PROFILE,myProfile)}
 
 function showScreen(name){
   ['chats','contacts','games','chat','profile','channel'].forEach(s=>{
@@ -70,9 +66,7 @@ function presenceLabel(peerId){
   if(diff<600)return {text:'был недавно',cls:'recently'};
   return {text:'офлайн',cls:'offline'};
 }
-async function pingPresence(){
-  try{await sb.from('user_presence').upsert({user_id:myId,last_seen:new Date().toISOString()})}catch{}
-}
+async function pingPresence(){try{await sb.from('user_presence').upsert({user_id:myId,last_seen:new Date().toISOString()})}catch{}}
 function startPresence(){
   pingPresence();
   if(presenceTimer)clearInterval(presenceTimer);
@@ -126,8 +120,7 @@ function renderChatsList(){
       right.innerHTML=`<div class="chat-time">${c.lastTs?fmtTime(c.lastTs):''}</div>`;
       if(c.unread){const u=document.createElement('div');u.className='unread';u.textContent=c.unread>99?'99+':c.unread;right.appendChild(u)}
       item.appendChild(av);item.appendChild(meta);item.appendChild(right);
-      item.onclick=()=>openChat(c.peerId);
-      list.appendChild(item);
+      item.onclick=()=>openChat(c.peerId);list.appendChild(item);
     });
   }
 }
@@ -142,19 +135,13 @@ function renderContacts(){
     item.appendChild(avatarEl(c.name||c.nickname,c.avatar));
     const meta=document.createElement('div');meta.className='chat-meta';
     meta.innerHTML=`<div class="name">${esc(c.name||c.nickname||c.peerId)}</div><div class="id">${esc(c.peerId)}</div>`;
-    item.appendChild(meta);
-    item.onclick=()=>openChat(c.peerId);
-    wrap.appendChild(item);
+    item.appendChild(meta);item.onclick=()=>openChat(c.peerId);wrap.appendChild(item);
   });
   if(!wrap.children.length){const e=document.createElement('div');e.className='empty';e.innerHTML='Контактов пока нет.<br>Начните чат по ID через <b>+</b> в разделе «Чаты».';wrap.appendChild(e)}
 }
 $('contactsSearch').addEventListener('input',renderContacts);
 
-function updateChatSub(peerId){
-  const pr=presenceLabel(peerId);
-  const c=chats[peerId];
-  if(currentPeer===peerId)$('chatSub').textContent=c&&c.online?'в сети':pr.text;
-}
+function updateChatSub(peerId){const pr=presenceLabel(peerId);const c=chats[peerId];if(currentPeer===peerId)$('chatSub').textContent=c&&c.online?'в сети':pr.text}
 function updateComposer(){const c=chats[currentPeer];const ok=c&&c.accepted;$('msgInput').disabled=!ok;$('sendBtn').disabled=!ok}
 async function openChat(peerId){
   currentPeer=peerId;const c=chats[peerId];if(!c)return;c.unread=0;saveMeta();
@@ -169,10 +156,7 @@ async function openChat(peerId){
 }
 function renderMessages(arr){
   const box=$('messages');box.innerHTML='';let lastDate=null;
-  arr.forEach(m=>{
-    const d=fmtDate(m.ts);if(d!==lastDate){const s=document.createElement('div');s.className='date-sep';s.textContent=d;box.appendChild(s);lastDate=d}
-    box.appendChild(msgEl(m));
-  });
+  arr.forEach(m=>{const d=fmtDate(m.ts);if(d!==lastDate){const s=document.createElement('div');s.className='date-sep';s.textContent=d;box.appendChild(s);lastDate=d}box.appendChild(msgEl(m))});
   box.scrollTop=box.scrollHeight;
 }
 function msgEl(m){
@@ -221,7 +205,6 @@ function declineRequest(peerId){
   requests=requests.filter(x=>x.peerId!==peerId);saveMeta();renderChatsList();
   try{conns[peerId]&&conns[peerId].open&&conns[peerId].send({type:'declined'})}catch{}
 }
-
 function attachConn(c,incoming){
   const peerId=c.peer;conns[peerId]=c;
   c.on('open',()=>{
@@ -298,9 +281,7 @@ $('msgInput').addEventListener('input',()=>{
   const c=conns[currentPeer];
   if(c&&c.open){try{c.send({type:'typing',value:true})}catch{}}
   clearTimeout(typingTimer);
-  typingTimer=setTimeout(()=>{
-    if(c&&c.open){try{c.send({type:'typing',value:false})}catch{}}
-  },1500);
+  typingTimer=setTimeout(()=>{if(c&&c.open){try{c.send({type:'typing',value:false})}catch{}}},1500);
 });
 
 async function loadChannelMeta(){
@@ -379,11 +360,11 @@ $('channelAvatarFile').addEventListener('change',e=>{
   };img.src=ev.target.result};rd.readAsDataURL(f);e.target.value='';
 });
 $('saveChannelBtn').addEventListener('click',async()=>{
-  const title=$('channelTitleInput').value.trim()||'FULLK Канал';
-  channelMeta.title=title;
+  const title=$('channelTitleInput').value.trim()||'FULLK Канал';channelMeta.title=title;
   await sb.from('channel_meta').upsert({id:1,title,avatar:channelMeta.avatar||null,owner_id:myId});
   $('channelEditModal').classList.add('hidden');renderChannelHead();renderChatsList();
 });
+
 $('backBtn').addEventListener('click',()=>{currentPeer=null;hideTyping();showScreen('chats')});
 $('newChatFab').addEventListener('click',()=>{$('peerIdInput').value='';$('newChatModal').classList.remove('hidden');$('peerIdInput').focus()});
 $('cancelNewChat').addEventListener('click',()=>$('newChatModal').classList.add('hidden'));
@@ -400,14 +381,16 @@ $('peerIdInput').addEventListener('input',()=>{
 });
 
 $('pickAvatarBtn').addEventListener('click',()=>$('avatarFile').click());
-$('removeAvatarBtn').addEventListener('click',()=>{myProfile.avatar=null;saveMeta();renderProfileScreen()});
+$('removeAvatarBtn').addEventListener('click',()=>{myProfile.avatar=null;saveMeta();renderProfileScreen();if(window.FK_PROFILE&&sb){sb.from('profiles').update({avatar:null}).eq('id',FK_PROFILE.id).then(()=>{})}});
 $('avatarFile').addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;const rd=new FileReader();
   rd.onload=ev=>{const img=new Image();img.onload=()=>{
     const size=240,c=document.createElement('canvas'),sc=Math.min(size/img.width,size/img.height,1);
     c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    try{myProfile.avatar=c.toDataURL('image/jpeg',.78);saveMeta();renderProfileScreen()}catch{alert('Ошибка изображения')}
+    try{myProfile.avatar=c.toDataURL('image/jpeg',.78);saveMeta();renderProfileScreen();
+      if(window.FK_PROFILE&&sb){sb.from('profiles').update({avatar:myProfile.avatar}).eq('id',FK_PROFILE.id).then(()=>{})}
+    }catch{alert('Ошибка изображения')}
   };img.src=ev.target.result};rd.readAsDataURL(f);e.target.value='';
 });
 $('editProfileBtn').addEventListener('click',()=>{$('nameInput').value=myProfile.name||'';$('nickInput').value=myProfile.nickname||'';$('editProfileModal').classList.remove('hidden')});
@@ -416,39 +399,30 @@ $('saveProfileBtn').addEventListener('click',()=>{
   myProfile.name=($('nameInput').value.trim()||'Пользователь').slice(0,32);
   let nk=$('nickInput').value.trim().toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,24);
   if(!nk)nk='user'+Math.floor(1000+Math.random()*9000);
+  if(nk==='admin'&&myId!=='FK-ADMIN'){alert('Ник @admin зарезервирован');return}
   myProfile.nickname=nk;saveMeta();renderProfileScreen();$('editProfileModal').classList.add('hidden');
+  if(window.FK_PROFILE&&sb){
+    sb.from('profiles').update({username:nk,display_name:myProfile.name,avatar:myProfile.avatar}).eq('id',FK_PROFILE.id).then(({error})=>{
+      if(error)alert('Ник занят или ошибка: '+error.message);
+    });
+  }
 });
-$('copyIdBtn').addEventListener('click',async()=>{
-  try{await navigator.clipboard.writeText(myId)}catch{}
-  const b=$('copyIdBtn');b.textContent='Скопировано';setTimeout(()=>b.textContent='Копировать',1200);
-});
+$('copyIdBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(myId)}catch{}const b=$('copyIdBtn');b.textContent='Скопировано';setTimeout(()=>b.textContent='Копировать',1200)});
+$('logoutBtn').addEventListener('click',async()=>{try{await sb.auth.signOut()}catch{}localStorage.removeItem('fullk_peer_id_v3');location.reload()});
 
 const G_SIZE=4;
 let G=Array.from({length:G_SIZE},()=>Array(G_SIZE).fill(0));
 let G_BEST=Number(localStorage.getItem('fullk_2048_best')||0);
 let G_SCORE=0,G_OVER=false;
 const G_ICONS={2:'🎄',4:'🎁',8:'⛄',16:'❄️',32:'🎅',64:'🦌',128:'🎆',256:'🏆',512:'✨',1024:'🌟',2048:'👑'};
-function initGame(){
-  $('bestScore').textContent=G_BEST;
-  if(!G.flat().some(v=>v))newGame();
-  renderBoard();
-}
+function initGame(){$('bestScore').textContent=G_BEST;if(!G.flat().some(v=>v))newGame();renderBoard()}
 function newGame(){G=Array.from({length:G_SIZE},()=>Array(G_SIZE).fill(0));G_SCORE=0;G_OVER=false;$('gameOver').classList.add('hidden');addTile();addTile();renderBoard();updateScoreUI()}
 function addTile(){const empty=[];for(let r=0;r<G_SIZE;r++)for(let c=0;c<G_SIZE;c++)if(!G[r][c])empty.push([r,c]);if(!empty.length)return;const [r,c]=empty[Math.floor(Math.random()*empty.length)];G[r][c]=Math.random()<0.9?2:4}
-function renderBoard(){
-  const b=$('board');b.innerHTML='';
-  for(let r=0;r<G_SIZE;r++)for(let c=0;c<G_SIZE;c++){
-    const v=G[r][c];const d=document.createElement('div');
-    d.className='tile'+(v?' v'+Math.min(v,2048):'');
-    d.textContent=v?G_ICONS[v]||v:'';
-    b.appendChild(d);
-  }
-}
+function renderBoard(){const b=$('board');b.innerHTML='';for(let r=0;r<G_SIZE;r++)for(let c=0;c<G_SIZE;c++){const v=G[r][c];const d=document.createElement('div');d.className='tile'+(v?' v'+Math.min(v,2048):'');d.textContent=v?G_ICONS[v]||v:'';b.appendChild(d)}}
 function updateScoreUI(){$('finalScore').textContent=G_SCORE;if(G_SCORE>G_BEST){G_BEST=G_SCORE;localStorage.setItem('fullk_2048_best',G_BEST);$('bestScore').textContent=G_BEST}}
 function slide(row){let a=row.filter(v=>v);for(let i=0;i<a.length-1;i++){if(a[i]===a[i+1]){a[i]*=2;G_SCORE+=a[i];a[i+1]=0}}a=a.filter(v=>v);while(a.length<G_SIZE)a.push(0);return a}
 function move(dir){
-  if(G_OVER)return;
-  let moved=false;
+  if(G_OVER)return;let moved=false;
   if(dir==='left'){for(let r=0;r<G_SIZE;r++){const old=[...G[r]];G[r]=slide(G[r]);if(String(old)!==String(G[r]))moved=true}}
   if(dir==='right'){for(let r=0;r<G_SIZE;r++){const old=[...G[r]];G[r]=slide([...G[r]].reverse()).reverse();if(String(old)!==String(G[r]))moved=true}}
   if(dir==='up'){for(let c=0;c<G_SIZE;c++){const old=G.map(r=>r[c]);const n=slide(old);n.forEach((v,r)=>G[r][c]=v);if(String(old)!==String(n))moved=true}}
@@ -497,5 +471,6 @@ async function init(){
   peer.on('connection',c=>attachConn(c,true));
   peer.on('error',()=>{});
 }
-window.FK_BOOT = init;
+
+window.FK_BOOT=init;
 })();
