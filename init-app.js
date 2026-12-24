@@ -528,6 +528,7 @@ async function init(){
   peer.on('open',()=>{peerReady=true;setStatus('online','В сети')});
   peer.on('connection',c=>attachConn(c,true));
   peer.on('error',()=>{});
+  if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{})})}
 }
 
 window.FK_BOOT=init;
