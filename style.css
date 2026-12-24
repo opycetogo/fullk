@@ -163,3 +163,7 @@ button{cursor:pointer;border:none}
 .btn:active{transform:scale(.98)}
 .topbar{box-shadow:0 2px 16px rgba(0,0,0,.25)}
 body.light .topbar{box-shadow:0 2px 12px rgba(0,0,0,.06)}
+
+.tile{transition:transform .12s ease,background .12s ease,color .12s ease,box-shadow .12s ease}
+.tile.pop{animation:tilePop .14s ease-out}
+@keyframes tilePop{0%{transform:scale(.85)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
