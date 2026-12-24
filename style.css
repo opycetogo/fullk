@@ -140,3 +140,26 @@ button{cursor:pointer;border:none}
 .game-actions{display:flex;gap:8px}
 .game-over{position:absolute;inset:0;background:rgba(7,10,8,.85);border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:5}
 .game-over h3{font-size:22px;font-weight:900;color:var(--accent)}
+/* ==== FULLK UI UPGRADE ==== */
+@keyframes screenIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.screen:not(.hidden){animation:screenIn .22s ease-out}
+
+@keyframes bubbleIn{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+.msg{animation:bubbleIn .18s ease-out}
+
+.profile .big-avatar{width:120px;height:120px;aspect-ratio:1/1;flex-shrink:0;border-radius:50%}
+.profile .big-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+
+.avatar,.channel-avatar{transition:transform .15s}
+.chat-item:active .avatar,.contact-item:active .avatar{transform:scale(.94)}
+
+.skeleton{background:linear-gradient(90deg,var(--surface2) 25%,var(--surface3) 37%,var(--surface2) 63%);background-size:400% 100%;animation:sk 1.2s infinite;border-radius:10px;height:44px;margin:8px 14px}
+@keyframes sk{0%{background-position:100% 0}100%{background-position:0 0}}
+
+.empty{opacity:.95}
+.empty b{color:var(--accent)}
+
+.chan-post{animation:bubbleIn .2s ease-out}
+.btn:active{transform:scale(.98)}
+.topbar{box-shadow:0 2px 16px rgba(0,0,0,.25)}
+body.light .topbar{box-shadow:0 2px 12px rgba(0,0,0,.06)}
