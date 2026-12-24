@@ -123,6 +123,11 @@ function renderChatsList(){
       item.onclick=()=>openChat(c.peerId);list.appendChild(item);
     });
   }
+  if(!requests.length&&!accepted.length){
+    const e=document.createElement('div');e.className='empty';
+    e.innerHTML='Пока нет чатов.<br>Нажмите <b>+</b>, чтобы начать переписку по ID.';
+    list.appendChild(e);
+  }
 }
 
 function renderContacts(){
@@ -172,8 +177,13 @@ function appendMessage(peerId,m){
   const idx=findMsgIndex(arr,m.client_id);
   if(idx>=0){arr[idx]={...arr[idx],...m,client_id:arr[idx].client_id};save('fullk_msgs_'+peerId,arr);if(currentPeer===peerId)renderMessages(arr);return}
   arr.push(m);save('fullk_msgs_'+peerId,arr);
-  if(currentPeer===peerId){const box=$('messages');box.appendChild(msgEl(m));box.scrollTop=box.scrollHeight}
+  if(currentPeer===peerId){
+    const box=$('messages');
+    const el=msgEl(m);el.style.animation='bubbleIn .18s ease-out';
+    box.appendChild(el);box.scrollTop=box.scrollHeight;
+  }
 }
+
 async function loadHistoryFromSupabase(peerId){
   try{
     const {data}=await sb.from('messages').select('*').or(`and(sender_id.eq.${myId},receiver_id.eq.${peerId}),and(sender_id.eq.${peerId},receiver_id.eq.${myId})`).order('created_at',{ascending:true}).limit(200);
