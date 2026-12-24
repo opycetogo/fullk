@@ -278,7 +278,7 @@ $('chatForm').addEventListener('submit',e=>{
   appendMessage(currentPeer,m);
   $('msgInput').value='';
   if(c&&c.open){try{c.send({type:'msg',client_id:cid,text:t,ts:m.ts})}catch{}}
-  sb.from('messages').upsert({client_id:cid,sender_id:myId,receiver_id:currentPeer,text:t},{onConflict:'client_id',ignoreDuplicates:true}).select('id').then(res=>{
+  sb.from('messages').upsert({client_id:cid,sender_id:myId,receiver_id:currentPeer,text:t,sender_name:myProfile.name,sender_avatar:myProfile.avatar},{onConflict:'client_id',ignoreDuplicates:true}).select('id').then(res=>{
     if(res.data&&res.data[0]){
       const arr=load('fullk_msgs_'+currentPeer,[]);const idx=findMsgIndex(arr,cid);
       if(idx>=0){arr[idx].server_id=res.data[0].id;save('fullk_msgs_'+currentPeer,arr)}
