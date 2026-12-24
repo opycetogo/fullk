@@ -274,3 +274,228 @@ function subscribeMessages(){
       renderChatsList();saveMeta();
     }).subscribe();
 }
+
+$('chatForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const t=$('msgInput').value.trim();if(!t||!currentPeer)return;
+  const c=conns[currentPeer];
+  const cid=uuid();
+  const m={client_id:cid,text:t,me:true,ts:now(),status:(c&&c.open)?'sent':'pending'};
+  const cht=chats[currentPeer];cht.lastMsg=t;cht.lastTs=m.ts;saveMeta();
+  appendMessage(currentPeer,m);
+  $('msgInput').value='';
+  if(c&&c.open){try{c.send({type:'msg',client_id:cid,text:t,ts:m.ts})}catch{}}
+  sb.from('messages').upsert({client_id:cid,sender_id:myId,receiver_id:currentPeer,text:t},{onConflict:'client_id',ignoreDuplicates:true}).select('id').then(res=>{
+    if(res.data&&res.data[0]){
+      const arr=load('fullk_msgs_'+currentPeer,[]);const idx=findMsgIndex(arr,cid);
+      if(idx>=0){arr[idx].server_id=res.data[0].id;save('fullk_msgs_'+currentPeer,arr)}
+    }
+  }).catch(()=>{});
+  renderChatsList();
+});
+
+$('msgInput').addEventListener('input',()=>{
+  const c=conns[currentPeer];
+  if(c&&c.open){try{c.send({type:'typing',value:true})}catch{}}
+  clearTimeout(typingTimer);
+  typingTimer=setTimeout(()=>{
+    if(c&&c.open){try{c.send({type:'typing',value:false})}catch{}}
+  },1500);
+});
+
+async function loadChannelMeta(){
+  const {data}=await sb.from('channel_meta').select('*').eq('id',1).maybeSingle();
+  if(data){channelMeta={title:data.title||'FULLK Канал',avatar:data.avatar||null};isChannelOwner=(data.owner_id===myId)}
+  renderChannelHead();
+}
+function renderChannelHead(){
+  $('channelTitle').textContent=channelMeta.title||'FULLK Канал';
+  $('channelSub').textContent=isChannelOwner?'канал · вы админ':'канал';
+  const av=$('channelAvatar');av.innerHTML='';
+  if(channelMeta.avatar){const i=document.createElement('img');i.src=channelMeta.avatar;av.appendChild(i)}else av.textContent='📢';
+  $('channelEditBtn').style.display=isChannelOwner?'flex':'none';
+  $('channelForm').style.display=isChannelOwner?'flex':'none';
+}
+async function loadChannel(){
+  await loadChannelMeta();
+  const {data:posts}=await sb.from('channel_posts').select('*').order('created_at',{ascending:true}).limit(100);
+  channelPosts=posts||[];
+  const likes={},views={};
+  if(channelPosts.length){
+    const ids=channelPosts.map(p=>p.id);
+    const {data:lks}=await sb.from('channel_likes').select('post_id,user_id').in('post_id',ids);
+    const {data:vws}=await sb.from('channel_views').select('post_id,user_id').in('post_id',ids);
+    (lks||[]).forEach(l=>{likes[l.post_id]=likes[l.post_id]||{count:0,liked:false};likes[l.post_id].count++;if(l.user_id===myId)likes[l.post_id].liked=true});
+    (vws||[]).forEach(v=>{views[v.post_id]=(views[v.post_id]||0)+1});
+  }
+  renderChannelPosts(likes,views);
+  if(channelPosts.length){await sb.from('channel_views').upsert(channelPosts.map(p=>({post_id:p.id,user_id:myId})),{onConflict:'post_id,user_id',ignoreDuplicates:true})}
+}
+function renderChannelPosts(likes,views){
+  const box=$('channelMessages');box.innerHTML='';
+  channelPosts.forEach(p=>{
+    const div=document.createElement('div');div.className='chan-post';
+    div.innerHTML=`<div class="chan-post-text">${esc(p.text)}</div>
+      <div class="chan-post-meta">
+        <button class="chan-like ${likes[p.id]&&likes[p.id].liked?'liked':''}">👍 ${likes[p.id]?likes[p.id].count:0}</button>
+        <span class="chan-eye">👁 ${views[p.id]||0}</span>
+        <button class="chan-share">📤</button>
+        <span class="chan-post-time">${fmtTime(new Date(p.created_at).getTime())}</span>
+      </div>`;
+    div.querySelector('.chan-like').onclick=()=>toggleLike(p.id);
+    div.querySelector('.chan-share').onclick=()=>shareText(p.text);
+    box.appendChild(div);
+  });
+  box.scrollTop=box.scrollHeight;
+}
+async function toggleLike(postId){
+  const {data}=await sb.from('channel_likes').select('id').eq('post_id',postId).eq('user_id',myId).maybeSingle();
+  if(data)await sb.from('channel_likes').delete().eq('id',data.id);
+  else await sb.from('channel_likes').insert({post_id:postId,user_id:myId});
+  loadChannel();
+}
+function shareText(text){shareGeneric('FULLK',text,location.origin)}
+async function shareGeneric(title,text,url){
+  try{if(navigator.share){await navigator.share({title,text,url});return}}catch{}
+  try{await navigator.clipboard.writeText(url?text+'\n'+url:text);alert('Скопировано')}catch{alert(text)}
+}
+$('channelForm').addEventListener('submit',async e=>{
+  e.preventDefault();const t=$('channelInput').value.trim();if(!t||!isChannelOwner)return;
+  await sb.from('channel_posts').insert({text:t,author_id:myId});
+  $('channelInput').value='';loadChannel();
+});
+$('channelEditBtn').addEventListener('click',()=>{$('channelTitleInput').value=channelMeta.title||'';$('channelEditModal').classList.remove('hidden')});
+$('cancelChannelEdit').addEventListener('click',()=>$('channelEditModal').classList.add('hidden'));
+$('pickChannelAvatarBtn').addEventListener('click',()=>$('channelAvatarFile').click());
+$('channelAvatarFile').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;const rd=new FileReader();
+  rd.onload=ev=>{const img=new Image();img.onload=async()=>{
+    const size=240,c=document.createElement('canvas'),sc=Math.min(size/img.width,size/img.height,1);
+    c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const data=c.toDataURL('image/jpeg',.78);channelMeta.avatar=data;
+    await sb.from('channel_meta').upsert({id:1,title:channelMeta.title,avatar:data,owner_id:myId});
+    renderChannelHead();
+  };img.src=ev.target.result};rd.readAsDataURL(f);e.target.value='';
+});
+$('saveChannelBtn').addEventListener('click',async()=>{
+  const title=$('channelTitleInput').value.trim()||'FULLK Канал';
+  channelMeta.title=title;
+  await sb.from('channel_meta').upsert({id:1,title,avatar:channelMeta.avatar||null,owner_id:myId});
+  $('channelEditModal').classList.add('hidden');renderChannelHead();renderChatsList();
+});
+$('backBtn').addEventListener('click',()=>{currentPeer=null;hideTyping();showScreen('chats')});
+$('newChatFab').addEventListener('click',()=>{$('peerIdInput').value='';$('newChatModal').classList.remove('hidden');$('peerIdInput').focus()});
+$('cancelNewChat').addEventListener('click',()=>$('newChatModal').classList.add('hidden'));
+$('startChatBtn').addEventListener('click',()=>{
+  const raw=$('peerIdInput').value.trim().toUpperCase();
+  if(!/^FK-[A-Z2-9]{5}$/.test(raw)){alert('Неверный формат ID');return}
+  $('newChatModal').classList.add('hidden');connectTo(raw);
+});
+$('peerIdInput').addEventListener('input',()=>{
+  let v=$('peerIdInput').value.toUpperCase().replace(/[^A-Z0-9-]/g,'');
+  if(!v.startsWith('FK-')){const d=v.replace(/^FK-?/,'').replace(/[^A-Z2-9]/g,'').slice(0,5);if(d.length)v='FK-'+d}
+  else v='FK-'+v.slice(3).replace(/[^A-Z2-9]/g,'').slice(0,5);
+  if($('peerIdInput').value!==v)$('peerIdInput').value=v;
+});
+
+$('pickAvatarBtn').addEventListener('click',()=>$('avatarFile').click());
+$('removeAvatarBtn').addEventListener('click',()=>{myProfile.avatar=null;saveMeta();renderProfileScreen()});
+$('avatarFile').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;const rd=new FileReader();
+  rd.onload=ev=>{const img=new Image();img.onload=()=>{
+    const size=240,c=document.createElement('canvas'),sc=Math.min(size/img.width,size/img.height,1);
+    c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    try{myProfile.avatar=c.toDataURL('image/jpeg',.78);saveMeta();renderProfileScreen()}catch{alert('Ошибка изображения')}
+  };img.src=ev.target.result};rd.readAsDataURL(f);e.target.value='';
+});
+$('editProfileBtn').addEventListener('click',()=>{$('nameInput').value=myProfile.name||'';$('nickInput').value=myProfile.nickname||'';$('editProfileModal').classList.remove('hidden')});
+$('cancelEditProfile').addEventListener('click',()=>$('editProfileModal').classList.add('hidden'));
+$('saveProfileBtn').addEventListener('click',()=>{
+  myProfile.name=($('nameInput').value.trim()||'Пользователь').slice(0,32);
+  let nk=$('nickInput').value.trim().toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,24);
+  if(!nk)nk='user'+Math.floor(1000+Math.random()*9000);
+  myProfile.nickname=nk;saveMeta();renderProfileScreen();$('editProfileModal').classList.add('hidden');
+});
+$('copyIdBtn').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(myId)}catch{}
+  const b=$('copyIdBtn');b.textContent='Скопировано';setTimeout(()=>b.textContent='Копировать',1200);
+});
+
+const G_SIZE=4;
+let G=Array.from({length:G_SIZE},()=>Array(G_SIZE).fill(0));
+let G_BEST=Number(localStorage.getItem('fullk_2048_best')||0);
+let G_SCORE=0,G_OVER=false;
+const G_ICONS={2:'🎄',4:'🎁',8:'⛄',16:'❄️',32:'🎅',64:'🦌',128:'🎆',256:'🏆',512:'✨',1024:'🌟',2048:'👑'};
+function initGame(){
+  $('bestScore').textContent=G_BEST;
+  if(!G.flat().some(v=>v))newGame();
+  renderBoard();
+}
+function newGame(){G=Array.from({length:G_SIZE},()=>Array(G_SIZE).fill(0));G_SCORE=0;G_OVER=false;$('gameOver').classList.add('hidden');addTile();addTile();renderBoard();updateScoreUI()}
+function addTile(){const empty=[];for(let r=0;r<G_SIZE;r++)for(let c=0;c<G_SIZE;c++)if(!G[r][c])empty.push([r,c]);if(!empty.length)return;const [r,c]=empty[Math.floor(Math.random()*empty.length)];G[r][c]=Math.random()<0.9?2:4}
+function renderBoard(){
+  const b=$('board');b.innerHTML='';
+  for(let r=0;r<G_SIZE;r++)for(let c=0;c<G_SIZE;c++){
+    const v=G[r][c];const d=document.createElement('div');
+    d.className='tile'+(v?' v'+Math.min(v,2048):'');
+    d.textContent=v?G_ICONS[v]||v:'';
+    b.appendChild(d);
+  }
+}
+function updateScoreUI(){$('finalScore').textContent=G_SCORE;if(G_SCORE>G_BEST){G_BEST=G_SCORE;localStorage.setItem('fullk_2048_best',G_BEST);$('bestScore').textContent=G_BEST}}
+function slide(row){let a=row.filter(v=>v);for(let i=0;i<a.length-1;i++){if(a[i]===a[i+1]){a[i]*=2;G_SCORE+=a[i];a[i+1]=0}}a=a.filter(v=>v);while(a.length<G_SIZE)a.push(0);return a}
+function move(dir){
+  if(G_OVER)return;
+  let moved=false;
+  if(dir==='left'){for(let r=0;r<G_SIZE;r++){const old=[...G[r]];G[r]=slide(G[r]);if(String(old)!==String(G[r]))moved=true}}
+  if(dir==='right'){for(let r=0;r<G_SIZE;r++){const old=[...G[r]];G[r]=slide([...G[r]].reverse()).reverse();if(String(old)!==String(G[r]))moved=true}}
+  if(dir==='up'){for(let c=0;c<G_SIZE;c++){const old=G.map(r=>r[c]);const n=slide(old);n.forEach((v,r)=>G[r][c]=v);if(String(old)!==String(n))moved=true}}
+  if(dir==='down'){for(let c=0;c<G_SIZE;c++){const old=G.map(r=>r[c]);const n=slide([...old].reverse()).reverse();n.forEach((v,r)=>G[r][c]=v);if(String(old)!==String(n))moved=true}}
+  if(moved){addTile();renderBoard();updateScoreUI();if(!canMove()){G_OVER=true;$('gameOver').classList.remove('hidden')}}
+}
+function canMove(){for(let r=0;r<G_SIZE;r++)for(let c=0;c<G_SIZE;c++){if(!G[r][c])return true;if(c<G_SIZE-1&&G[r][c]===G[r][c+1])return true;if(r<G_SIZE-1&&G[r][c]===G[r+1][c])return true}return false}
+let tx=0,ty=0;
+$('board').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+$('board').addEventListener('touchend',e=>{
+  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)<30&&Math.abs(dy)<30)return;
+  if(Math.abs(dx)>Math.abs(dy))move(dx>0?'right':'left');else move(dy>0?'down':'up');
+},{passive:true});
+document.addEventListener('keydown',e=>{
+  if($('gamesScreen').classList.contains('hidden'))return;
+  if(e.key==='ArrowLeft')move('left');if(e.key==='ArrowRight')move('right');
+  if(e.key==='ArrowUp')move('up');if(e.key==='ArrowDown')move('down');
+});
+$('newGameBtn').addEventListener('click',newGame);
+$('restartBtn').addEventListener('click',newGame);
+function shareGame(){shareGeneric('FULLK 2048','Я набрал '+G_SCORE+' очков в Снежном 2048! 🎄',location.origin)}
+$('shareScoreBtn').addEventListener('click',shareGame);
+$('shareScoreBtn2').addEventListener('click',shareGame);
+
+function connectTo(peerId){
+  if(!peerReady){alert('Подождите...');return}
+  if(!peer||peer.disconnected){alert('Нет соединения');return}
+  if(peerId===myId){alert('Это ваш ID');return}
+  if(conns[peerId]&&conns[peerId].open){openChat(peerId);return}
+  let c;try{c=peer.connect(peerId,{reliable:true,serialization:'json'})}catch(e){alert(e.message);return}
+  attachConn(c,false);
+  const cht=ensureChat(peerId,{});cht.accepted=true;saveMeta();
+  openChat(peerId);
+}
+
+async function init(){
+  loadProfile();
+  chats=load(LS_CHATS,{});requests=load(LS_REQUESTS,[]);
+  showScreen('chats');renderProfileScreen();renderChatsList();
+  loadChannelMeta().then(renderChatsList);
+  startPresence();subscribeMessages();
+  if(typeof Peer==='undefined'){setStatus('error','Нет сети');return}
+  try{peer=new Peer(myId,{debug:1})}catch(e){setStatus('error','Ошибка');return}
+  peer.on('open',()=>{peerReady=true;setStatus('online','В сети')});
+  peer.on('connection',c=>attachConn(c,true));
+  peer.on('error',()=>{});
+}
+window.FK_BOOT = init;
+})();
