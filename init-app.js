@@ -191,7 +191,7 @@ async function loadHistoryFromSupabase(peerId){
       const local=load('fullk_msgs_'+peerId,[]);
       const has=local.find(x=>x.client_id===m.client_id||String(x.server_id)===String(m.id));
       if(has)return;
-      if(m.sender_id!==myId) ensureChat(peerId,{name:m.sender_name||'',nickname:m.sender_name||'',avatar:m.sender_avatar||null});sb.from('messages').upsert({client_id:cid,sender_id:myId,receiver_id:currentPeer,text:t,sender_name:myProfile.name,sender_avatar:myProfile.avatar},{onConflict:'client_id',ignoreDuplicates:true})
+      if(m.sender_id!==myId) ensureChat(peerId,{name:m.sender_name||'',nickname:m.sender_name||'',avatar:m.sender_avatar||null});
       appendMessage(peerId,{client_id:m.client_id||('srv-'+m.id),text:m.text,me:m.sender_id===myId,ts:new Date(m.created_at).getTime(),status:'delivered'});
     });
   }catch{}
@@ -427,11 +427,8 @@ let G_SCORE=0,G_OVER=false;
 const G_ICONS={2:'🎄',4:'🎁',8:'⛄',16:'❄️',32:'🎅',64:'🦌',128:'🎆',256:'🏆',512:'✨',1024:'🌟',2048:'👑'};
 
 function initGame(){$('bestScore').textContent=G_BEST;if(!G.flat().some(v=>v))newGame();renderBoard()}
-
 function newGame(){G=Array.from({length:G_SIZE},()=>Array(G_SIZE).fill(0));G_SCORE=0;G_OVER=false;$('gameOver').classList.add('hidden');addTile();addTile();renderBoard();updateScoreUI()}
-
 function addTile(){const empty=[];for(let r=0;r<G_SIZE;r++)for(let c=0;c<G_SIZE;c++)if(!G[r][c])empty.push([r,c]);if(!empty.length)return;const [r,c]=empty[Math.floor(Math.random()*empty.length)];G[r][c]=Math.random()<0.9?2:4}
-
 function renderBoard(){
   const b=$('board');
   if(b.children.length!==G_SIZE*G_SIZE){b.innerHTML='';for(let i=0;i<G_SIZE*G_SIZE;i++){const d=document.createElement('div');d.className='tile';b.appendChild(d)}}
@@ -443,11 +440,8 @@ function renderBoard(){
     d.dataset.v=String(v);
   }
 }
-
 function updateScoreUI(){$('finalScore').textContent=G_SCORE;if(G_SCORE>G_BEST){G_BEST=G_SCORE;localStorage.setItem('fullk_2048_best',G_BEST);$('bestScore').textContent=G_BEST}}
-
 function slide(row){let a=row.filter(v=>v);for(let i=0;i<a.length-1;i++){if(a[i]===a[i+1]){a[i]*=2;G_SCORE+=a[i];a[i+1]=0}}a=a.filter(v=>v);while(a.length<G_SIZE)a.push(0);return a}
-
 function move(dir){
   if(G_OVER)return;let moved=false;
   if(dir==='left'){for(let r=0;r<G_SIZE;r++){const old=[...G[r]];G[r]=slide(G[r]);if(String(old)!==String(G[r]))moved=true}}
@@ -456,7 +450,6 @@ function move(dir){
   if(dir==='down'){for(let c=0;c<G_SIZE;c++){const old=G.map(r=>r[c]);const n=slide([...old].reverse()).reverse();n.forEach((v,r)=>G[r][c]=v);if(String(old)!==String(n))moved=true}}
   if(moved){addTile();renderBoard();updateScoreUI();if(!canMove()){G_OVER=true;$('gameOver').classList.remove('hidden')}}
 }
-
 function canMove(){for(let r=0;r<G_SIZE;r++)for(let c=0;c<G_SIZE;c++){if(!G[r][c])return true;if(c<G_SIZE-1&&G[r][c]===G[r][c+1])return true;if(r<G_SIZE-1&&G[r][c]===G[r+1][c])return true}return false}
 let tx=0,ty=0;
 $('board').addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
