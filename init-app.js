@@ -1,11 +1,12 @@
 (function(){
 'use strict';
-const SUPABASE_URL='https://geygdwovjihvbseetokx.supabase.co';
-const SUPABASE_KEY='sb_publishable_OcjtWhAAvEihyh1NHva19Q_njFHWijp';
-const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const sb=window.FK?.sb||supabase.createClient(window.FK.SUPABASE_URL,window.FK.SUPABASE_KEY);
 
 const LS_PEER_ID='fullk_peer_id_v3', LS_PROFILE='fullk_profile_v2', LS_CHATS='fullk_chats_v2', LS_REQUESTS='fullk_requests_v2';
 const $=id=>document.getElementById(id);
+// Theme preference is applied before the first full render to avoid a flash.
+const THEME_KEY='fullk_theme_v1';
+try{document.body.classList.toggle('light',localStorage.getItem(THEME_KEY)==='light')}catch{}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>Date.now();
 const uuid=()=>crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0,v=c==='x'?r:(r&0x3|0x8);return v.toString(16)});
@@ -15,7 +16,7 @@ function load(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
 
 let peer=null,myId=null,peerReady=false,myProfile={name:'',nickname:'',avatar:null},chats={},requests=[],conns={},currentPeer=null,typingEl=null,typingTimer=null,channelPosts=[],channelMeta={title:'FULLK Канал',avatar:null},isChannelOwner=false;
-let presenceMap={},presenceTimer=null,realtimeMsgs=null,realtimePresence=null;
+let presenceMap={},presenceTimer=null,realtimeMsgs=null,realtimePresence=null,chatSearchQuery='';
 
 function setStatus(st,txt){const b=$('statusBadge');$('statusDot').className='dot'+(st?' '+st:'');$('statusText').textContent=txt}
 function saveMeta(){save(LS_CHATS,chats);save(LS_REQUESTS,requests);save(LS_PROFILE,myProfile)}
@@ -48,6 +49,18 @@ function showScreen(name){
   if(name==='channel'){renderChannelHead();loadChannel();}
 }
 document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('click',()=>showScreen(b.dataset.screen)));
+const themeButton=$('themeBtn');
+if(themeButton){
+  const syncThemeLabel=()=>{themeButton.textContent=document.body.classList.contains('light')?'Включить тёмную тему':'Включить светлую тему'};
+  syncThemeLabel();
+  themeButton.addEventListener('click',()=>{
+    const light=!document.body.classList.contains('light');
+    document.body.classList.toggle('light',light);
+    try{localStorage.setItem(THEME_KEY,light?'light':'dark')}catch{}
+    const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=light?'#f5f7f2':'#070a08';
+    syncThemeLabel();
+  });
+}
 
 function renderProfileScreen(){
   const av=$('bigAvatar');av.innerHTML='';
@@ -67,8 +80,11 @@ function presenceLabel(peerId){
   return {text:'офлайн',cls:'offline'};
 }
 async function pingPresence(){try{await sb.from('user_presence').upsert({user_id:myId,last_seen:new Date().toISOString()})}catch{}}
-function startPresence(){
+async function startPresence(){
+  try{const {data}=await sb.from('user_presence').select('*');(data||[]).forEach(row=>{presenceMap[row.user_id]=row});}catch{}
   pingPresence();
+  renderChatsList();
+  if(currentPeer)updateChatSub(currentPeer);
   if(presenceTimer)clearInterval(presenceTimer);
   presenceTimer=setInterval(pingPresence,15000);
   if(realtimePresence)sb.removeChannel(realtimePresence);
@@ -146,7 +162,7 @@ function renderContacts(){
 }
 $('contactsSearch').addEventListener('input',renderContacts);
 
-function updateChatSub(peerId){const pr=presenceLabel(peerId);const c=chats[peerId];if(currentPeer===peerId)$('chatSub').textContent=c&&c.online?'в сети':pr.text}
+function updateChatSub(peerId){const pr=presenceLabel(peerId);if(currentPeer===peerId)$('chatSub').textContent=pr.text}
 function updateComposer(){const c=chats[currentPeer];const ok=c&&c.accepted;$('msgInput').disabled=!ok;$('sendBtn').disabled=!ok}
 async function openChat(peerId){
   currentPeer=peerId;const c=chats[peerId];if(!c)return;c.unread=0;saveMeta();
@@ -156,12 +172,13 @@ async function openChat(peerId){
   const av=$('chatAvatar');av.innerHTML='';
   if(c.avatar){const i=document.createElement('img');i.src=c.avatar;av.appendChild(i)}else av.textContent=(c.name||c.nickname||'?').slice(0,1).toUpperCase();
   const msgs=load('fullk_msgs_'+peerId,[]);
+  chatSearchQuery='';$('chatSearchInput').value='';$('chatSearchWrap').classList.add('hidden');
   renderMessages(msgs);updateComposer();
   await loadHistoryFromSupabase(peerId);
 }
 function renderMessages(arr){
   const box=$('messages');box.innerHTML='';let lastDate=null;
-  arr.forEach(m=>{const d=fmtDate(m.ts);if(d!==lastDate){const s=document.createElement('div');s.className='date-sep';s.textContent=d;box.appendChild(s);lastDate=d}box.appendChild(msgEl(m))});
+  arr.filter(m=>!chatSearchQuery||String(m.text||'').toLocaleLowerCase().includes(chatSearchQuery)).forEach(m=>{const d=fmtDate(m.ts);if(d!==lastDate){const s=document.createElement('div');s.className='date-sep';s.textContent=d;box.appendChild(s);lastDate=d}box.appendChild(msgEl(m))});
   box.scrollTop=box.scrollHeight;
 }
 function msgEl(m){
@@ -235,8 +252,9 @@ function attachConn(c,incoming){
     if(d.type==='profile'){ensureChat(peerId,d);saveMeta();renderChatsList()}
     else if(d.type==='msg'){
       const cht=ensureChat(peerId,{});
+      const existing=load('fullk_msgs_'+peerId,[]).some(x=>String(x.client_id)===String(d.client_id));
       cht.lastMsg=d.text;cht.lastTs=d.ts||now();
-      if(currentPeer!==peerId)cht.unread=(cht.unread||0)+1;
+      if(!existing&&currentPeer!==peerId)cht.unread=(cht.unread||0)+1;
       appendMessage(peerId,{client_id:d.client_id,text:d.text,me:false,ts:d.ts||now(),status:'delivered'});
       try{c.send({type:'ack',client_id:d.client_id})}catch{}
       renderChatsList();saveMeta();
@@ -261,9 +279,11 @@ function subscribeMessages(){
       const m=p.new;if(!m||m.sender_id===myId)return;
       if(m.receiver_id!==myId)return;
       const cht=ensureChat(m.sender_id,{name:m.sender_name||'',nickname:m.sender_name||'',avatar:m.sender_avatar||null});
+      const cid=m.client_id||('srv-'+m.id);
+      const existing=load('fullk_msgs_'+m.sender_id,[]).some(x=>String(x.client_id)===String(cid)||String(x.server_id)===String(m.id));
       cht.lastMsg=m.text;cht.lastTs=new Date(m.created_at).getTime();
-      if(currentPeer!==m.sender_id)cht.unread=(cht.unread||0)+1;
-      appendMessage(m.sender_id,{client_id:m.client_id||('srv-'+m.id),text:m.text,me:false,ts:cht.lastTs,status:'delivered'});
+      if(!existing&&currentPeer!==m.sender_id)cht.unread=(cht.unread||0)+1;
+      appendMessage(m.sender_id,{client_id:cid,server_id:m.id,text:m.text,me:false,ts:cht.lastTs,status:'delivered'});
       if(m.client_id){try{sb.from('messages_ack').upsert({client_id:m.client_id,delivered_at:new Date().toISOString()},{onConflict:'client_id',ignoreDuplicates:true})}catch{}}
       renderChatsList();saveMeta();
     }).subscribe();
@@ -412,7 +432,20 @@ $('saveChannelBtn').addEventListener('click',async()=>{
   $('channelEditModal').classList.add('hidden');renderChannelHead();renderChatsList();
 });
 
-$('backBtn').addEventListener('click',()=>{currentPeer=null;hideTyping();showScreen('chats')});
+$('chatSearchToggle').addEventListener('click',()=>{
+  const wrap=$('chatSearchWrap');wrap.classList.toggle('hidden');
+  if(!wrap.classList.contains('hidden'))$('chatSearchInput').focus();
+  else{$('chatSearchInput').value='';chatSearchQuery='';renderMessages(load('fullk_msgs_'+currentPeer,[]));}
+});
+$('chatSearchInput').addEventListener('input',()=>{chatSearchQuery=$('chatSearchInput').value.trim().toLocaleLowerCase();renderMessages(load('fullk_msgs_'+currentPeer,[]));});
+$('chatExportBtn').addEventListener('click',()=>{
+  if(!currentPeer)return;
+  const c=chats[currentPeer]||{},arr=load('fullk_msgs_'+currentPeer,[]);
+  const lines=arr.map(m=>`[${new Date(m.ts).toLocaleString('ru-RU')}] ${m.me?'Я':(c.name||currentPeer)}: ${String(m.text||'').replace(/\r?\n/g,' ')}`);
+  const blob=new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=`FULLK-${currentPeer}-chat.txt`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+});
+$('backBtn').addEventListener('click',()=>{currentPeer=null;chatSearchQuery='';hideTyping();showScreen('chats')});
 $('newChatFab').addEventListener('click',()=>{$('peerIdInput').value='';$('newChatModal').classList.remove('hidden');$('peerIdInput').focus()});
 $('cancelNewChat').addEventListener('click',()=>$('newChatModal').classList.add('hidden'));
 $('startChatBtn').addEventListener('click',()=>{

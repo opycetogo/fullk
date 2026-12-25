@@ -65,7 +65,10 @@
       <div class="name" id="chatName">—</div>
       <div class="sub" id="chatSub">офлайн</div>
     </div>
+    <button class="chat-tool" id="chatSearchToggle" type="button" aria-label="Поиск по чату">⌕</button>
+    <button class="chat-tool" id="chatExportBtn" type="button" aria-label="Экспорт переписки">↓</button>
   </div>
+  <div class="chat-search hidden" id="chatSearchWrap"><input id="chatSearchInput" type="search" placeholder="Найти в переписке..." autocomplete="off" /></div>
   <div class="messages" id="messages"></div>
   <form class="composer" id="chatForm" autocomplete="off">
     <input type="text" id="msgInput" placeholder="Сообщение..." autocomplete="off" disabled />
