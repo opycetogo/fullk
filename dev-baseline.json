@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "FULLK",
+      "hasCanvas": false,
+      "bodyTextLen": 189,
+      "bodyTextHash": "c3e746c7d4f36afd14c5dd98b5757d483761ee59a0f37e9d130bb4f8644d0401",
+      "bodyTextPrefix": "FULLK Сообщения идут через сервер, VPN не нужен локально Канал F",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "FULLK",
+      "hasCanvas": false,
+      "bodyTextLen": 189,
+      "bodyTextHash": "c3e746c7d4f36afd14c5dd98b5757d483761ee59a0f37e9d130bb4f8644d0401",
+      "bodyTextPrefix": "FULLK Сообщения идут через сервер, VPN не нужен локально Канал F",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}
