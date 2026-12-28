@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#070a08" />
+<title>FULLK — Мессенджер</title>
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/png" href="/icon-192.png" />
+<link rel="apple-touch-icon" href="/icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="FULLK" />
+<link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+
+<div class="topbar">
+  <button class="back" id="backBtn" type="button">←</button>
+  <a href="https://t.me/fullk" target="_blank" rel="noopener noreferrer" class="brand">
+    <div class="logo">FULLK<span>.</span></div>
+    <svg class="tg-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+  </a>
+  <button class="icon-btn" id="themeBtnTop" type="button" title="Сменить тему">🌙</button>
+  <div class="status" id="statusBadge"><div class="dot" id="statusDot"></div><span id="statusText">Загрузка...</span></div>
+</div>
+
+<!-- ===== ЧАТЫ ===== -->
+<div class="screen" id="chatsScreen">
+  <div class="chats-top">
+    <div class="search-row">
+      <div class="search-wrap">
+        <span class="search-ic">🔍</span>
+        <input class="search" id="globalSearch" placeholder="Поиск" autocomplete="off" />
+      </div>
+      <button class="add-btn" id="newChatFab" type="button" aria-label="Новый чат">+</button>
+    </div>
+    <div class="channel-card" id="channelCard" role="button" tabindex="0">
+      <div class="channel-card-ic">📡</div>
+      <div class="channel-card-meta">
+        <div class="channel-card-title">Канал FULLK</div>
+        <div class="channel-card-sub">Посты, правки, лайки</div>
+      </div>
+    </div>
+  </div>
+  <div class="list" id="chatsList"></div>
+</div>
+
+<!-- ===== ОБЩИЙ ЧАТ ===== -->
+<div class="screen hidden" id="publicScreen">
+  <div class="chat-head">
+    <div class="avatar" id="publicAvatar">🌐</div>
+    <div style="flex:1;min-width:0">
+      <div class="name">Общий чат</div>
+      <div class="sub" id="publicSub">Все пользователи FULLK</div>
+    </div>
+  </div>
+  <div class="messages" id="publicMessages"></div>
+  <form class="composer" id="publicForm" autocomplete="off">
+    <input type="text" id="publicInput" placeholder="Написать в общий чат..." autocomplete="off" />
+    <button type="submit" class="send" id="publicSend">➤</button>
+  </form>
+</div>
+
+<!-- ===== ИГРЫ ===== -->
+<div class="screen hidden" id="gamesScreen">
+  <div class="games">
+    <div class="game-picker" id="gamePicker">
+      <div class="game-picker-title">Мини-игры</div>
+      <div class="game-cards">
+        <button class="game-card" data-game="2048" type="button">
+          <span class="game-card-ic">🎄</span>
+          <span class="game-card-name">Снежный 2048</span>
+          <span class="game-card-desc">Свайпай плитки · рекорд сохраняется</span>
+        </button>
+        <button class="game-card" data-game="memory" type="button">
+          <span class="game-card-ic">🃏</span>
+          <span class="game-card-name">Память</span>
+          <span class="game-card-desc">Найди пары · 8 пар эмодзи</span>
+        </button>
+        <button class="game-card" data-game="ttt" type="button">
+          <span class="game-card-ic">❌</span>
+          <span class="game-card-name">Крестики-нолики</span>
+          <span class="game-card-desc">Ты против бота</span>
+        </button>
+        <button class="game-card" data-game="snake" type="button">
+          <span class="game-card-ic">🐍</span>
+          <span class="game-card-name">Змейка</span>
+          <span class="game-card-desc">Собирай еду · свайпы</span>
+        </button>
+        <button class="game-card" data-game="flappy" type="button">
+          <span class="game-card-ic">🐦</span>
+          <span class="game-card-name">Flappy</span>
+          <span class="game-card-desc">Тап · пролетай трубы</span>
+        </button>
+        <button class="game-card" data-game="reaction" type="button">
+          <span class="game-card-ic">⚡</span>
+          <span class="game-card-name">Реакция</span>
+          <span class="game-card-desc">Жди зелёный · рекорд в мс</span>
+        </button>
+        <button class="game-card" data-game="lights" type="button">
+          <span class="game-card-ic">💡</span>
+          <span class="game-card-name">Lights Out</span>
+          <span class="game-card-desc">Погаси все · минимум ходов</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 2048 -->
+    <div class="game-panel hidden" id="panel2048">
+      <button class="game-back" data-back type="button">← К играм</button>
+      <div class="game-head">
+        <div class="game-title">🎄 Снежный 2048</div>
+        <div class="game-score">Рекорд: <b id="bestScore">0</b></div>
+      </div>
+      <div class="board-wrap">
+        <div class="board" id="board"></div>
+        <div class="game-over hidden" id="gameOver">
+          <h3>Игра окончена</h3>
+          <div class="game-score">Счёт: <b id="finalScore">0</b></div>
+          <button class="btn" id="restartBtn" type="button">Играть снова</button>
+          <button class="btn sec" id="shareScoreBtn" type="button">Поделиться</button>
+        </div>
+      </div>
+      <div class="game-actions">
+        <button class="btn sec" id="newGameBtn" type="button">Новая игра</button>
+        <button class="btn" id="shareScoreBtn2" type="button">Поделиться</button>
+      </div>
+    </div>
+
+    <!-- Память -->
+    <div class="game-panel hidden" id="panelMemory">
+      <button class="game-back" data-back type="button">← К играм</button>
+      <div class="game-head">
+        <div class="game-title">🃏 Память</div>
+        <div class="game-score">Ходы: <b id="memMoves">0</b> · Рекорд: <b id="memBest">—</b></div>
+      </div>
+      <div class="mem-board" id="memBoard"></div>
+      <div id="memOver" class="hidden">
+        <h3>Готово!</h3>
+        <div class="game-score">Ходов: <b id="memFinal">0</b></div>
+        <button class="btn" id="memRestart" type="button">Ещё раз</button>
+      </div>
+      <div class="game-actions">
+        <button class="btn sec" id="memNew" type="button">Новая игра</button>
+      </div>
+    </div>
+
+    <!-- Крестики-нолики -->
+    <div class="game-panel hidden" id="panelTtt">
+      <button class="game-back" data-back type="button">← К играм</button>
+      <div class="game-head">
+        <div class="game-title">❌ Крестики-нолики</div>
+        <div class="game-score" id="tttStatus">Твой ход · X</div>
+      </div>
+      <div class="ttt-board" id="tttBoard"></div>
+      <div class="game-actions">
+        <button class="btn sec" id="tttNew" type="button">Новая партия</button>
+      </div>
+    </div>
+
+    <!-- Змейка -->
+    <div class="game-panel hidden" id="panelSnake">
+      <button class="game-back" data-back type="button">← К играм</button>
+      <div class="game-head">
+        <div class="game-title">🐍 Змейка</div>
+        <div class="game-score">Счёт: <b id="snakeScore">0</b> · Рекорд: <b id="snakeBest">0</b></div>
+      </div>
+      <div class="snake-board" id="snakeBoard"></div>
+      <div class="game-actions">
+        <button class="btn sec" id="snakeNew" type="button">Новая игра</button>
+      </div>
+    </div>
+
+    <!-- Flappy -->
+    <div class="game-panel hidden" id="panelFlappy">
+      <button class="game-back" data-back type="button">← К играм</button>
+      <div class="game-head">
+        <div class="game-title">🐦 Flappy</div>
+        <div class="game-score">Счёт: <b id="flappyScore">0</b> · Рекорд: <b id="flappyBest">0</b></div>
+      </div>
+      <canvas id="flappyCanvas" width="320" height="480" class="flappy-canvas"></canvas>
+      <div class="game-actions">
+        <button class="btn sec" id="flappyNew" type="button">Новая игра</button>
+      </div>
+    </div>
+
+    <!-- Реакция -->
+    <div class="game-panel hidden" id="panelReaction">
+      <button class="game-back" data-back type="button">← К играм</button>
+      <div class="game-head">
+        <div class="game-title">⚡ Реакция</div>
+        <div class="game-score">Время: <b id="reactionMs">—</b> · Рекорд: <b id="reactionBest">—</b></div>
+      </div>
+      <div class="reaction-box wait" id="reactionBox">Ждите зелёный...</div>
+      <div class="game-actions">
+        <button class="btn sec" id="reactionNew" type="button">Заново</button>
+      </div>
+    </div>
+
+    <!-- Lights Out -->
+    <div class="game-panel hidden" id="panelLights">
+      <button class="game-back" data-back type="button">← К играм</button>
+      <div class="game-head">
+        <div class="game-title">💡 Lights Out</div>
+        <div class="game-score">Ходы: <b id="lightsMoves">0</b> · Рекорд: <b id="lightsBest">—</b></div>
+      </div>
+      <div class="lights-board" id="lightsBoard"></div>
+      <div class="game-actions">
+        <button class="btn sec" id="lightsNew" type="button">Новая игра</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== ЧАТ ===== -->
+<div class="screen hidden" id="chatView">
+  <div class="chat-head">
+    <div class="avatar" id="chatAvatar">?</div>
+    <div style="flex:1;min-width:0">
+      <div class="name" id="chatName">—</div>
+      <div class="sub" id="chatSub">офлайн</div>
+    </div>
+    <button class="chat-tool" id="chatSearchToggle" type="button" aria-label="Поиск по чату">⌕</button>
+  </div>
+  <div class="chat-search hidden" id="chatSearchWrap"><input id="chatSearchInput" type="search" placeholder="Найти в переписке..." autocomplete="off" /></div>
+  <div class="messages" id="messages"></div>
+  <form class="composer" id="chatForm" autocomplete="off">
+    <input type="text" id="msgInput" placeholder="Сообщение..." autocomplete="off" disabled />
+    <button type="submit" class="send" id="sendBtn" disabled>➤</button>
+  </form>
+</div>
+
+<!-- ===== КАНАЛ ===== -->
+<div class="screen hidden" id="channelScreen">
+  <div class="channel-head">
+    <div class="channel-avatar" id="channelAvatar">📢</div>
+    <div style="flex:1;min-width:0">
+      <div class="channel-title" id="channelTitle">FULLK Канал</div>
+      <div class="channel-sub" id="channelSub">канал</div>
+    </div>
+    <button class="icon-btn" id="channelEditBtn" type="button">⚙️</button>
+  </div>
+  <div class="messages" id="channelMessages"></div>
+  <form class="composer" id="channelForm" autocomplete="off">
+    <input type="text" id="channelInput" placeholder="Написать пост..." autocomplete="off" />
+    <button type="submit" class="send" id="channelSend">➤</button>
+  </form>
+</div>
+
+<!-- ===== ПРОФИЛЬ ===== -->
+<div class="screen hidden" id="profileScreen">
+  <div class="profile">
+    <div class="big-avatar" id="bigAvatar">?</div>
+    <div class="display-name" id="pDisplayName">—</div>
+    <div class="username" id="pUsername">@—</div>
+    <div class="id-box">
+      <span class="val" id="pId">FK-XXXXX</span>
+      <button class="btn sm" id="copyIdBtn" type="button">Копировать</button>
+    </div>
+
+    <!-- Реферальная шкала -->
+    <div class="ref-box" id="refBox">
+      <div class="ref-head">
+        <span>Приглашено: <b id="refCount">0</b></span>
+        <span class="ref-help" id="refHelp" title="Сколько нужно пригласить">?</span>
+      </div>
+      <div class="ref-bar"><div class="ref-fill" id="refFill"></div></div>
+      <div class="ref-next" id="refNext">Ещё 1 друг до первой привилегии</div>
+      <button class="btn invite-btn" id="inviteFriendBtn" type="button">Пригласить друга</button>
+      <div class="ref-code-row">
+        <input id="refInput" placeholder="Ввести код пригласившего (@ник или FK-ID)" />
+        <button class="btn sm" id="refApply" type="button">ОК</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn sec" id="pickAvatarBtn" type="button">Сменить аватар</button>
+      <button class="btn sec" id="removeAvatarBtn" type="button">Удалить аватар</button>
+      <button class="btn sec" id="editProfileBtn" type="button">Редактировать имя и ник</button>
+      <button class="btn sec" id="settingsBtn" type="button">Настройки</button>
+      <input type="file" id="avatarFile" accept="image/*" class="hidden" />
+    </div>
+  </div>
+</div>
+
+<!-- ===== НИЖНЯЯ ПАНЕЛЬ ===== -->
+<nav class="bottom-nav" id="bottomNav">
+  <button data-screen="chats" class="active"><span class="ic">💬</span>Чаты</button>
+  <button data-screen="public"><span class="ic">🌐</span>Общий</button>
+  <button data-screen="games"><span class="ic">🎮</span>Игры</button>
+  <button data-screen="profile"><span class="ic">👤</span>Профиль</button>
+</nav>
+
+<!-- ===== МОДАЛКИ ===== -->
+<div class="modal-bg hidden" id="newChatModal">
+  <div class="modal">
+    <h2>Новый чат</h2>
+    <div class="field"><label>ID или @ник</label><input type="text" id="peerIdInput" placeholder="FK-XXXXX или @username" maxlength="24" autocapitalize="characters" autocomplete="off" spellcheck="false" /></div>
+    <button class="btn" id="startChatBtn" type="button">Подключиться</button>
+    <button class="btn sec" id="cancelNewChat" type="button">Отмена</button>
+  </div>
+</div>
+
+<div class="modal-bg hidden" id="editProfileModal">
+  <div class="modal">
+    <h2>Редактировать профиль</h2>
+    <div class="field"><label>Имя</label><input type="text" id="nameInput" placeholder="Например, Иван" maxlength="32" /></div>
+    <div class="field"><label>Ник (@username)</label><input type="text" id="nickInput" placeholder="ivan" maxlength="24" autocapitalize="off" autocomplete="off" /></div>
+    <button class="btn" id="saveProfileBtn" type="button">Сохранить</button>
+    <button class="btn sec" id="cancelEditProfile" type="button">Отмена</button>
+  </div>
+</div>
+
+<div class="modal-bg hidden" id="channelEditModal">
+  <div class="modal">
+    <h2>Настройки канала</h2>
+    <div class="field"><label>Название</label><input type="text" id="channelTitleInput" placeholder="FULLK Канал" maxlength="40" /></div>
+    <button class="btn sec" id="pickChannelAvatarBtn" type="button">Сменить фото канала</button>
+    <input type="file" id="channelAvatarFile" accept="image/*" class="hidden" />
+    <button class="btn" id="saveChannelBtn" type="button">Сохранить</button>
+    <button class="btn sec" id="cancelChannelEdit" type="button">Отмена</button>
+  </div>
+</div>
+
+<!-- Настройки -->
+<div class="modal-bg hidden" id="settingsModal">
+  <div class="modal">
+    <h2>Настройки</h2>
+
+    <div class="field">
+      <label>Тема</label>
+      <select id="themeSelect">
+        <option value="dark">Тёмная (кислотная)</option>
+        <option value="light">Светлая</option>
+        <option value="neon">Неон</option>
+        <option value="sepia">Сепия</option>
+        <option value="emerald">Изумруд</option>
+        <option value="ocean">Океан</option>
+        <option value="ps">PS-волны</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>Язык</label>
+      <select id="langSelect">
+        <option value="ru">Русский</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+
+    <div class="field" style="flex-direction:row;align-items:center;justify-content:space-between">
+      <label style="margin:0">Звук</label>
+      <input type="checkbox" id="soundToggle" />
+    </div>
+
+    <div class="field" style="flex-direction:row;align-items:center;justify-content:space-between">
+      <label style="margin:0">Push-уведомления</label>
+      <input type="checkbox" id="pushToggle" />
+    </div>
+
+    <button class="btn sec" id="clearHistoryBtn" type="button">Очистить историю на устройстве</button>
+    <button class="btn sec" id="logoutBtn" type="button">Выйти из аккаунта</button>
+    <button class="btn" id="closeSettingsBtn" type="button">Закрыть</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./js/config.js"></script>
+<script src="./js/auth.js"></script>
+<script src="./js/games.js"></script>
+<script src="./init-app.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>
